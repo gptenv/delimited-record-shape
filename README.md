@@ -8,6 +8,25 @@ The paid route accepts JSON at `POST https://gptenv-x402-catalog.defcronyke.work
 
 For a browser wallet, paste CSV, TSV, or semicolon-delimited text into the checkout. The form prepares the JSON locally. Check the live unsigned quote before approving payment. [Prepare a browser request](https://gptenv-x402-catalog.defcronyke.workers.dev/delimited-record-shape/buy#delimited-import)
 
+## Prepare a file from a terminal or CI
+
+Use Node.js 22 or later to turn a UTF-8 file into request JSON. The command reads the file locally, preserves line endings and quoted newlines, and sends no data or payment. Without `--expected-columns`, the service uses the first record's width. Use `--delimiter tab` for TSV or `--delimiter semicolon` for semicolon-separated files.
+
+```sh
+node examples/prepare-request.mjs --expected-columns 5 redacted-export.csv > request.json
+```
+
+Check the price with the public synthetic example before sending a real file:
+
+```sh
+base=https://gptenv-x402-catalog.defcronyke.workers.dev/delimited-record-shape
+curl -fsS "$base/example" | jq -ce '.request' | \
+  curl -sS -D - -o /dev/null -H 'Content-Type: application/json' \
+    --data-binary @- "$base/v1/check"
+```
+
+Expect HTTP 402 with a `Payment-Required` header. To purchase a result with your own `request.json`, paste it into the browser checkout or use a funded x402 V2 client. Review the amount, Base network, and recipient before approving. Keep generated request files out of CI logs and artifacts when they contain private records. [Browser checkout](https://gptenv-x402-catalog.defcronyke.workers.dev/delimited-record-shape/buy) · [AgentCash guide](https://github.com/gptenv/x402-services#agentcash-cli)
+
 ## Preview in n8n
 
 Import [the n8n workflow](examples/preview-delimited-record-shape.json) and run it manually. It fetches the public synthetic CSV example, sends its request unsigned, and verifies the live Base USDC price and recipient. The last node shows the worked result and a link to browser checkout. The workflow uses no credentials and makes no payment. It was tested in n8n 2.49.8.
