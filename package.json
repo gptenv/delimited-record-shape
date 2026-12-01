@@ -1,0 +1,18 @@
+{
+  "name": "delimited-record-shape",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@x402/core": "2.30.0",
+    "@x402/evm": "2.30.0",
+    "@x402/extensions": "2.30.0",
+    "@x402/hono": "2.30.0",
+    "hono": "4.13.7",
+    "zod": "4.6.6"
+  },
+  "version": "1.0.0",
+  "description": "Read quoted CSV, TSV, or semicolon records and report which logical records have a different field count from the supplied or header width."
+}

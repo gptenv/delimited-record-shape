@@ -1,0 +1,17 @@
+{
+  "request": {
+    "content": "name,note\r\nAda,\"line 1\nline 2\"\r\nLin,short,extra\r\nBob,\"a \"\"quote\"\"\"",
+    "delimiter": ","
+  },
+  "result": {
+    "expected_columns": 2,
+    "records": 4,
+    "malformed": [
+      {
+        "record": 3,
+        "start_line": 4,
+        "columns": 3
+      }
+    ]
+  }
+}
