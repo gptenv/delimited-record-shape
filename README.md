@@ -8,6 +8,10 @@ The paid route accepts JSON at `POST https://gptenv-x402-catalog.defcronyke.work
 
 For a browser wallet, paste CSV, TSV, or semicolon-delimited text into the checkout. The form prepares the JSON locally. Check the live unsigned quote before approving payment. [Prepare a browser request](https://gptenv-x402-catalog.defcronyke.workers.dev/delimited-record-shape/buy#delimited-import)
 
+## Preview in n8n
+
+Import [the n8n workflow](examples/preview-delimited-record-shape.json) and run it manually. It fetches the public synthetic CSV example, sends its request unsigned, and verifies the live Base USDC price and recipient. The last node shows the worked result and a link to browser checkout. The workflow uses no credentials and makes no payment. It was tested in n8n 2.49.8.
+
 ## Run locally
 
 Use Node.js 22 or later. Run `npm ci` and `npm test`. The pure operation in `service.mjs` runs offline. Its inputs are defined in `request.schema.json`. The included Cloudflare Worker requires a `PAY_TO` binding containing the seller’s authorized Base receiving address.
