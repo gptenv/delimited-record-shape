@@ -30,9 +30,6 @@ const pathsFor = slug => ({
 
 export function createApp(services, { facilitatorUrl = 'https://facilitator.payai.network' } = {}) {
   const app = new Hono();
-  const scheme = new ExactEvmScheme();
-  const server = new x402ResourceServer(new HTTPFacilitatorClient({ url: facilitatorUrl }))
-    .register(base, scheme).registerExtension(bazaarResourceServerExtension);
   const address = c => /^0x[0-9a-f]{40}$/i.test(c.env?.PAY_TO ?? '') ? c.env.PAY_TO : null;
   const absolute = (c, path) => new URL(path, c.req.url).href;
   const entries = services.map(service => {
@@ -42,6 +39,22 @@ export function createApp(services, { facilitatorUrl = 'https://facilitator.paya
     const result = service.run(service.schema.parse(service.example));
     return { service, paths, input, result };
   });
+  let payment;
+  let configuredAddress;
+  function middlewareFor(payTo) {
+    if (configuredAddress === payTo) return payment;
+    const server = new x402ResourceServer(new HTTPFacilitatorClient({url:facilitatorUrl}))
+      .register(base,new ExactEvmScheme()).registerExtension(bazaarResourceServerExtension);
+    const routes = Object.fromEntries(entries.map(({service,paths,input,result})=>['POST '+paths.paid,{
+      accepts:{scheme:'exact',network:base,payTo,price:'$'+price,maxTimeoutSeconds:60},
+      description:service.description,mimeType:'application/json',serviceName:service.name,
+      extensions:declareDiscoveryExtension({bodyType:'json',inputSchema:input,input:service.example,
+        output:{schema:outputSchema,example:result}}),
+    }]));
+    payment = paymentMiddleware(routes,server);
+    configuredAddress = payTo;
+    return payment;
+  }
   const descriptor = (c, { service, paths }) => ({
     url: absolute(c, paths.paid),
     method: 'POST',
@@ -90,6 +103,11 @@ export function createApp(services, { facilitatorUrl = 'https://facilitator.paya
   }) : c.json({error:'Payment configuration unavailable.'},503));
   app.get('/robots.txt', c => c.text('Sitemap: ' + absolute(c,'/sitemap.txt') + '\n'));
   app.get('/sitemap.txt', c => c.text(['/',...entries.map(entry=>entry.paths.root)].map(path=>absolute(c,path)).join('\n')+'\n'));
+  app.get('/:proof{[a-f0-9]+\\.txt}', c => {
+    const key=c.env?.INDEXNOW_KEY;
+    if (!/^[a-f0-9]{32}$/.test(key??'') || c.req.param('proof')!==key+'.txt') return c.notFound();
+    return c.text(key+'\n',200,{'Cache-Control':'no-store'});
+  });
   app.get('/llms.txt', c => c.text([
     '# gptenv x402 services',
     '',
@@ -103,9 +121,7 @@ export function createApp(services, { facilitatorUrl = 'https://facilitator.paya
   ].join('\n')));
 
   for (const entry of entries) {
-    const { service, paths, input, result } = entry;
-    let payment;
-    let configuredAddress;
+    const { service, paths, result } = entry;
     app.use(paths.paid, cors({ allowMethods:['POST'], allowHeaders:['Content-Type','Payment-Signature'],
       exposeHeaders:['Payment-Required','Payment-Response'] }));
     app.use(paths.paid, bodyLimit({ maxSize:131072 }));
@@ -132,16 +148,7 @@ export function createApp(services, { facilitatorUrl = 'https://facilitator.paya
           return c.json({error:error instanceof z.ZodError ? 'Request does not match the OpenAPI input schema.' : error.message},400);
         }
       }
-      if (configuredAddress !== payTo) {
-        payment = paymentMiddleware({['POST ' + paths.paid]:{
-          accepts:{scheme:'exact',network:base,payTo,price:'$'+price,maxTimeoutSeconds:60},
-          description:service.description, mimeType:'application/json', serviceName:service.name,
-          extensions:declareDiscoveryExtension({bodyType:'json',inputSchema:input,input:service.example,
-            output:{schema:outputSchema,example:result}}),
-        }},server);
-        configuredAddress = payTo;
-      }
-      const response = await payment(c, next);
+      const response = await middlewareFor(payTo)(c, next);
       if (response?.status === 402 && response.headers.has('payment-required')) {
         const headers = new Headers(response.headers);
         headers.set('Content-Type','application/json; charset=utf-8');
